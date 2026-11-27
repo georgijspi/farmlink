@@ -11,6 +11,7 @@ const defaultRules: Omit<PlanRequest, 'items'> = {
   maxSuppliers: 3,
   objective: 'LOWEST_TOTAL',
   supplierScope: 'ANY',
+  allowPartial: true,
 }
 
 type PlanResult = { plan?: Plan; error?: string }
@@ -65,9 +66,10 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
   const unlisted = snapshot.ingredients.filter((ingredient) => !items.some((item) => item.ingredientId === ingredient.id))
   const savings = plan?.singleSupplierTotalCents == null ? 0 : plan.singleSupplierTotalCents - plan.totalCents
   const cheapest = results[JSON.stringify([catalogRevision, { ...input, objective: 'LOWEST_TOTAL' }])]?.plan
-  const conveniencePremium = plan && cheapest ? plan.totalCents - cheapest.totalCents : 0
+  const partial = Boolean(plan?.unmetItems.length)
+  const conveniencePremium = plan && cheapest && !partial && !cheapest.unmetItems.length ? plan.totalCents - cheapest.totalCents : 0
   const unrestricted = results[JSON.stringify([catalogRevision, { ...input, supplierScope: 'ANY', preferredProducerId: undefined }])]?.plan
-  const sourcingPremium = plan && unrestricted ? plan.totalCents - unrestricted.totalCents : 0
+  const sourcingPremium = plan && unrestricted && !partial && !unrestricted.unmetItems.length ? plan.totalCents - unrestricted.totalCents : 0
   const directSpend = plan?.carts
     .filter((cart) => snapshot.shops.some((shop) => shop.id === cart.shopId && shop.directProducer))
     .reduce((total, cart) => total + cart.subtotalCents, 0) ?? 0
@@ -262,7 +264,7 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
 
           <section className="estimate-panel" aria-label="Delivered estimate" aria-live="polite">
             <div>
-              <span className="estimate-label">Delivered total</span>
+              <span className="estimate-label">{partial ? 'Delivered total for available items' : 'Delivered total'}</span>
               <div className="estimate-value">{plan ? money(plan.totalCents) : '—'}</div>
             </div>
             {plan ? (
@@ -273,7 +275,7 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
                 {sourcingPremium > 0 && <p>{money(sourcingPremium)} more than allowing any supplier with these delivery rules.</p>}
                 {directSpend > 0 && <p>{money(directSpend)} in ingredients from direct producers</p>}
                 <button className="results-link" type="button" onClick={() => cartsSection.current?.scrollIntoView({ behavior: 'smooth' })}>
-                  View {plan.carts.length} draft {plan.carts.length === 1 ? 'cart' : 'carts'} <ArrowDown size={15} aria-hidden="true" />
+                  {partial ? 'Review unfilled quantities' : `View ${plan.carts.length} draft ${plan.carts.length === 1 ? 'cart' : 'carts'}`} <ArrowDown size={15} aria-hidden="true" />
                 </button>
               </>
             ) : <p>{pending ? 'Checking prices, pack sizes and delivery windows.' : 'Compare suppliers to see your delivered total.'}</p>}
@@ -283,9 +285,17 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
 
       {plan && <section className="carts-section" ref={cartsSection} aria-labelledby="draft-carts-title">
         <div className="carts-heading">
-          <div><h2 id="draft-carts-title">Draft supplier carts</h2><p>All deliveries arrive by {timeLabel(rules.deadlineMinutes)} on the next delivery day.</p></div>
-          <span className="draft-label"><PackageCheck size={17} aria-hidden="true" /> Ready to review</span>
+          <div><h2 id="draft-carts-title">Draft supplier carts</h2>{plan.carts.length > 0 && <p>All deliveries arrive by {timeLabel(rules.deadlineMinutes)} on the next delivery day.</p>}</div>
+          <span className="draft-label"><PackageCheck size={17} aria-hidden="true" /> {partial ? 'Incomplete list' : 'Ready to review'}</span>
         </div>
+        {partial && <section aria-label="Unfilled quantities">
+          <h3>Unfilled quantities</h3>
+          <p>{plan.carts.length ? 'These quantities are still needed after the draft carts.' : 'No cart meets your current delivery and supplier rules.'}</p>
+          <ul>{plan.unmetItems.map(item => {
+            const ingredient = snapshot.ingredients.find(entry => entry.id === item.ingredientId)!
+            return <li key={item.ingredientId}>{ingredientLabel(ingredient)} · {quantityLabel(item.quantity, ingredient.unit)}</li>
+          })}</ul>
+        </section>}
         <div className="carts-grid">
           {plan.carts.map((cart) => {
             const shop = snapshot.shops.find((entry) => entry.id === cart.shopId)!

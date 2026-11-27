@@ -123,6 +123,39 @@ class PlannerTests {
 		}.status)
 	}
 
+	@Test
+	fun `shared delivery fee changes the cheapest supplier for the whole list`() {
+		val shop = supplier("shop", Offer(carrot.id, "C", 1, 500, 1), Offer(onion.id, "O", 1, 500, 1),
+			windows = listOf(defaultSlot.copy(feeCents = 0)))
+		val farm = supplier("farm", Offer(carrot.id, "FC", 1, 100, 1), Offer(onion.id, "FO", 1, 100, 1),
+			windows = listOf(defaultSlot.copy(feeCents = 500)))
+		val request = PlanRequest(listOf(ListItem(carrot.id, 1), ListItem(onion.id, 1)), 720, 2)
+		fun plan(items: List<ListItem>) = DraftCartPlanner.plan(listOf(carrot, onion), listOf(shop, farm), request.copy(items = items))
+		request.items.forEach { assertEquals("shop", plan(listOf(it)).carts.single().shopId) }
+		assertEquals("farm", plan(request.items).carts.single().shopId)
+		assertEquals(700L, plan(request.items).totalCents)
+	}
+
+	@Test
+	fun `partial carts prioritize coverage under the cap and enforce stock windows and merchandise minimums`() {
+		val farm = supplier("farm", Offer(carrot.id, "C", 2, 40, 3), minimum = 120)
+		val shop = supplier("shop", Offer(onion.id, "O", 1, 10, 1))
+		val late = supplier("late", Offer(carrot.id, "LC", 10, 1, 1), windows = listOf(defaultSlot.copy(endMinutes = 721)))
+		val belowMinimum = supplier("small", Offer(onion.id, "SO", 10, 1, 1), minimum = 2)
+		val request = PlanRequest(listOf(ListItem(carrot.id, 5), ListItem(onion.id, 2)), 720, 1, allowPartial = true)
+		fun plan(r: PlanRequest) = DraftCartPlanner.plan(listOf(carrot, onion), listOf(farm, shop, late, belowMinimum), r)
+		val capped = plan(request)
+		assertEquals(listOf(ListItem(onion.id, 2)), capped.unmetItems)
+		assertEquals(3, capped.carts.single().lines.single().packs)
+		assertEquals(220L, capped.totalCents)
+		val split = plan(request.copy(maxSuppliers = 2))
+		assertEquals(listOf(ListItem(onion.id, 1)), split.unmetItems)
+		assertEquals(330L, split.totalCents)
+		val early = plan(request.copy(deadlineMinutes = 719))
+		assertEquals(request.items, early.unmetItems)
+		assertEquals(0L, early.totalCents)
+	}
+
 	private fun supplier(
 		id: String,
 		vararg offers: Offer,

@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
+import java.math.BigInteger
 
 data class PlanRequest(
 	val items: List<ListItem>,
@@ -14,6 +15,7 @@ data class PlanRequest(
     val objective: PlanObjective = PlanObjective.LOWEST_TOTAL,
     val supplierScope: SupplierScope = SupplierScope.ANY,
     val preferredProducerId: String? = null,
+    val allowPartial: Boolean = false,
 )
 
 enum class PlanObjective { LOWEST_TOTAL, FEWEST_DELIVERIES }
@@ -43,6 +45,7 @@ data class DraftPlan(
 	val deliveryCents: Long,
 	val totalCents: Long,
 	val singleSupplierTotalCents: Long?,
+	val unmetItems: List<ListItem> = emptyList(),
 )
 
 data class PlanError(val message: String)
@@ -88,23 +91,27 @@ internal object DraftCartPlanner {
         }
         val customScope = request.supplierScope != SupplierScope.ANY || preferred != null
         val broadenScope = if (customScope) " You can also choose any supplier." else ""
+        val budget = SearchBudget()
+        fun partial() = partialPlan(request, eligible, requiredShop, budget)
         if (preferred != null && eligible.none { it.shop.id == preferred.id }) {
+            if (request.allowPartial) return partial()
             infeasible("${preferred.name} has no delivery window by the selected deadline. Try a later deadline or another sourcing option.")
         }
         if (eligible.isEmpty() || (requiredShop != null && eligible.none { requiredShop(it.shop) })) {
+            if (request.allowPartial) return partial()
             infeasible("No eligible supplier can deliver by the selected deadline. Try a later deadline.$broadenScope")
         }
 
 		val required = request.items.map { item ->
 			val line = Requirement(item, eligible)
 			if (line.availableQuantity[0] < item.quantity) {
+				if (request.allowPartial) return partial()
 				val ingredient = ingredientsById.getValue(item.ingredientId)
                 infeasible("Suppliers delivering by the deadline do not have enough stock for ${ingredient.name} (${ingredient.variety}). Try a later deadline or lower the quantity.$broadenScope")
 			}
 			line
 		}
 
-		val budget = SearchBudget()
 		val singleSuppliers = eligible.filter { supplier ->
             (requiredShop == null || requiredShop(supplier.shop)) && request.items.all { item ->
 				supplier.shop.offers.any { it.ingredientId == item.ingredientId && it.packSize.toLong() * it.stockPacks >= item.quantity }
@@ -121,9 +128,53 @@ internal object DraftCartPlanner {
                 PlanObjective.FEWEST_DELIVERIES -> single ?: (2..minOf(request.maxSuppliers, eligible.size))
                     .firstNotNullOfOrNull { cap -> Search(eligible, required, cap, budget, null, requiredShop).run() }
             }
-        } ?: infeasible("No plan meets the supplier rules and order minimums. Try allowing more suppliers, changing quantities, or using a later deadline.$broadenScope")
+        } ?: if (request.allowPartial) return partial() else infeasible("No plan meets the supplier rules and order minimums. Try allowing more suppliers, changing quantities, or using a later deadline.$broadenScope")
 
 		return DraftPlan(best.carts, best.subtotal, best.delivery, best.total, single?.total)
+	}
+
+	private data class PartialTarget(val shops: List<EligibleShop>, val items: List<ListItem>, val coverage: BigInteger)
+
+	private fun partialPlan(
+		request: PlanRequest, eligible: List<EligibleShop>, requiredShop: ((Shop) -> Boolean)?, budget: SearchBudget,
+	): DraftPlan {
+		val demand = request.items.associate { it.ingredientId to it.quantity }
+		val usable = eligible.filter { supplier ->
+			val stockValue = supplier.shop.offers.filter { it.ingredientId in demand }.sumOf { it.stockPacks.toLong() * it.priceCents }
+			stockValue > 0 && stockValue >= supplier.shop.minimumOrderCents
+		}
+		// Each usable shop can reach its minimum with the list's stock. Buying all such stock
+		// therefore gives an attainable coverage bound for a group, before minimizing cost.
+		val denominator = demand.values.fold(BigInteger.ONE) { acc, quantity -> acc * quantity.toBigInteger() }
+		val weights = demand.mapValues { (_, quantity) -> denominator / quantity.toBigInteger() }
+		val targets = (1 until (1 shl usable.size)).mapNotNull { mask ->
+			if (Integer.bitCount(mask) > request.maxSuppliers) return@mapNotNull null
+			val group = usable.filterIndexed { index, _ -> mask and (1 shl index) != 0 }
+			if (requiredShop != null && group.none { requiredShop(it.shop) }) return@mapNotNull null
+			val items = request.items.mapNotNull { item ->
+				val stock = group.sumOf { supplier -> supplier.shop.offers.filter { it.ingredientId == item.ingredientId }
+					.sumOf { it.stockPacks.toLong() * it.packSize } }
+				val quantity = minOf(item.quantity.toLong(), stock).toInt()
+				if (quantity == 0) null else item.copy(quantity = quantity)
+			}
+			PartialTarget(group, items, items.sumOf { weights.getValue(it.ingredientId) * it.quantity.toBigInteger() })
+		}
+		val maxCoverage = targets.maxOfOrNull { it.coverage }
+		val finalists = targets.filter { it.coverage == maxCoverage }
+		val smallestGroup = finalists.minOfOrNull { it.shops.size }
+		val best = finalists.asSequence()
+			.filter { request.objective == PlanObjective.LOWEST_TOTAL || it.shops.size == smallestGroup }
+			.sortedBy { it.shops.size }
+			.fold<PartialTarget, Candidate?>(null) { incumbent, target ->
+				Search(target.shops, target.items.map { Requirement(it, target.shops) }, target.shops.size, budget, incumbent, requiredShop).run()
+			}
+		val carts = best?.carts.orEmpty()
+		val planned = carts.flatMap { it.lines }.groupBy { it.ingredientId }
+		val unmet = request.items.mapNotNull { item ->
+			val missing = item.quantity - planned[item.ingredientId].orEmpty().sumOf { it.quantity.toLong() }
+			if (missing > 0) item.copy(quantity = missing.toInt()) else null
+		}
+		return DraftPlan(carts, best?.subtotal ?: 0, best?.delivery ?: 0, best?.total ?: 0, null, unmet)
 	}
 
 	private fun validateRequest(request: PlanRequest, ingredients: Map<String, Ingredient>, shopCount: Int) {

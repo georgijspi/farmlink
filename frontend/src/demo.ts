@@ -56,6 +56,7 @@ export type PlanRequest = {
   objective: 'LOWEST_TOTAL' | 'FEWEST_DELIVERIES'
   supplierScope: 'ANY' | 'INCLUDE_DIRECT' | 'DIRECT_ONLY'
   preferredProducerId?: string
+  allowPartial?: boolean
 }
 export type CartLine = {
   ingredientId: string
@@ -78,6 +79,7 @@ export type Plan = {
   deliveryCents: number
   totalCents: number
   singleSupplierTotalCents: number | null
+  unmetItems: ListItem[]
 }
 
 const euros = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })
