@@ -1,0 +1,470 @@
+.shops-view {
+  --shop-ink: #20382b;
+  --shop-green: #234c3a;
+  --shop-muted: #5c6b61;
+  --shop-line: #dce4d8;
+  --shop-soft: #f3f6ec;
+  --shop-accent: #d9ed8b;
+  display: grid;
+  gap: 1.5rem;
+  color: var(--shop-ink);
+}
+
+.shops-view :is(h2, h3, p) {
+  margin: 0;
+}
+
+.shops-view button,
+.shops-view input,
+.shops-view select {
+  font: inherit;
+}
+
+.shops-view :is(button, input, select, summary, .shops-table-scroll):focus-visible {
+  outline: 2px solid var(--shop-green);
+  outline-offset: 2px;
+}
+
+.shops-view button {
+  cursor: pointer;
+}
+
+.shops-view button:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+
+.shops-view .shops-muted {
+  color: var(--shop-muted);
+  font-size: 0.9rem;
+}
+
+.shops-workspace {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14.5rem) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.shops-shop-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.shops-shop-option {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--shop-line);
+  border-radius: 0.75rem;
+  background: #fff;
+  color: var(--shop-ink);
+  text-align: start;
+}
+
+.shops-shop-option[aria-pressed='true'] {
+  border-color: var(--shop-green);
+  background: var(--shop-green);
+  color: #fff;
+}
+
+.shops-shop-option strong {
+  line-height: 1.25;
+}
+
+.shops-shop-option span {
+  font-size: 0.78rem;
+}
+
+.shops-shop-option .shops-producer {
+  width: fit-content;
+  margin-top: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 1rem;
+  background: var(--shop-accent);
+  color: var(--shop-ink);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.shops-detail {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.shops-card {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+  padding: clamp(0.9rem, 2.5vw, 1.45rem);
+  border: 1px solid var(--shop-line);
+  border-radius: 1rem;
+  background: #fff;
+}
+
+.shops-card h3 {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.shops-card-header,
+.shops-toolbar,
+.shops-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.shops-card-header > div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.shops-card-header > .shops-catalog-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.shops-pill {
+  width: fit-content;
+  padding: 0.18rem 0.55rem;
+  border-radius: 1rem;
+  background: var(--shop-soft);
+  color: var(--shop-green);
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.shops-view :is(.shops-primary, .shops-secondary) {
+  width: fit-content;
+  min-height: 2.45rem;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 0.55rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.shops-view .shops-primary {
+  background: var(--shop-accent);
+  color: #22371f;
+}
+
+.shops-view .shops-secondary {
+  border-color: var(--shop-line);
+  background: #fff;
+  color: var(--shop-green);
+}
+
+.shops-view :is(.shops-secondary:hover:not(:disabled), .shops-shop-option:hover:not([aria-pressed='true'])) {
+  border-color: var(--shop-green);
+}
+
+.shops-view .shops-primary:hover:not(:disabled) {
+  background: #cee578;
+}
+
+.shops-view label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.shops-view :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.4rem;
+  box-sizing: border-box;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid #cbd7c8;
+  border-radius: 0.5rem;
+  color: var(--shop-ink);
+  background: #fff;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.shops-toolbar {
+  justify-content: start;
+  align-items: end;
+}
+
+.shops-toolbar label:first-child {
+  flex: 1 1 12rem;
+}
+
+.shops-toolbar label:last-child {
+  flex: 0 1 11rem;
+}
+
+.shops-table-scroll {
+  overflow-x: auto;
+}
+
+.shops-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.shops-table :is(th, td) {
+  padding: 0.65rem 0.5rem;
+  border-bottom: 1px solid var(--shop-line);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.shops-table thead th {
+  white-space: nowrap;
+  color: var(--shop-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.shops-table thead th:first-child,
+.shops-table td:first-child {
+  padding-inline-start: 0;
+}
+
+.shops-table .shops-group-heading {
+  padding: 0.5rem;
+  border: 0;
+  background: var(--shop-soft);
+  color: var(--shop-green);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.shops-product-name {
+  display: block;
+  min-width: 7rem;
+}
+
+.shops-product-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.2rem;
+}
+
+.shops-table .shops-sku {
+  color: var(--shop-muted);
+  overflow-wrap: anywhere;
+}
+
+.shops-table .shops-number {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.shops-form {
+  display: grid;
+  gap: 0.9rem;
+  padding: 0.9rem;
+  border: 1px solid var(--shop-line);
+  border-radius: 0.6rem;
+  background: var(--shop-soft);
+}
+
+.shops-form fieldset {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.shops-form legend {
+  padding: 0 0 0.45rem;
+  font-weight: 650;
+}
+
+.shops-offer-fields,
+.shops-window-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.6rem;
+  align-items: end;
+}
+
+.shops-actions {
+  justify-content: end;
+}
+
+.shops-actions [role='alert'] {
+  flex: 1 1 12rem;
+  color: #8f312b;
+  font-size: 0.86rem;
+}
+
+.shops-delivery-summary {
+  list-style: none;
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.shops-delivery-summary li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 0.7rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--shop-line);
+}
+
+.shops-view .shops-update {
+  margin: 0;
+  color: var(--shop-green);
+  font-size: 0.86rem;
+}
+
+@media (max-width: 750px) {
+  .shops-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shops-shop-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  }
+
+  .shops-view .shops-table :is(th, td) {
+    padding-inline: 0.32rem;
+  }
+}
+
+.shops-shop-option svg {
+  margin-bottom: 0.18rem;
+}
+
+.shops-view :is(.shops-primary, .shops-secondary, .shops-delivery-summary strong) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.shops-search {
+  position: relative;
+  display: block;
+}
+
+.shops-search svg {
+  position: absolute;
+  inset: 50% auto auto 0.65rem;
+  color: var(--shop-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.shops-view .shops-search input {
+  padding-inline-start: 2rem;
+}
+
+.shops-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shops-table .shops-out-of-stock {
+  color: #8f312b;
+  font-size: 0.78rem;
+}
+
+.shops-form .shops-minimum-field,
+.shops-index-search {
+  max-width: 16rem;
+}
+
+.shops-form .shops-window {
+  padding-block: 0.55rem;
+  border-top: 1px solid var(--shop-line);
+}
+
+.shops-form .shops-window legend {
+  padding-inline-end: 0.55rem;
+  color: var(--shop-muted);
+  font-size: 0.83rem;
+}
+
+.shops-form .shops-catalog-allergens {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  margin-top: 0.5rem;
+}
+
+.shops-form .shops-catalog-allergens label {
+  display: flex;
+  align-items: center;
+  font-weight: 400;
+}
+
+.shops-form .shops-catalog-allergens input {
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  flex: 0 0 auto;
+  accent-color: var(--shop-green);
+}
+
+.shops-remove {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  color: #8f312b;
+  background: transparent;
+  text-decoration: underline;
+}
+
+.shops-allergen-index summary {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shops-allergen-index summary::after {
+  content: '+';
+  margin-inline-start: auto;
+  color: var(--shop-green);
+  font-size: 1.25rem;
+}
+
+.shops-allergen-index[open] summary::after {
+  content: '−';
+}
+
+.shops-allergen-index:not([open]) > :not(summary) {
+  display: none;
+}
+
+.shops-allergen-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+}
+
+.shops-allergen-list li {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  padding: 0.6rem;
+  border: 1px solid var(--shop-line);
+  border-radius: 0.5rem;
+  font-size: 0.87rem;
+}
