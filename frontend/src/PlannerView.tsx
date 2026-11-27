@@ -45,7 +45,7 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
   const [drafts, setDrafts] = useState<Record<string, ListItem[]>>({})
   const [rules, setRules] = useState(defaultRules)
   const [addId, setAddId] = useState('')
-  const [pending, setPending] = useState(false)
+  const [pendingKey, setPendingKey] = useState<string>()
   const [saving, setSaving] = useState(false)
   const [saveStatus, setSaveStatus] = useState<{ message: string; error?: boolean }>()
   const [results, setResults] = useState<Record<string, PlanResult>>({})
@@ -56,6 +56,7 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
   const items = drafts[listId] ?? list.items
   const input = { ...rules, items }
   const key = JSON.stringify([catalogRevision, input])
+  const pending = pendingKey === key
   const [initial] = useState(() => ({ key, input }))
   const plan = results[key]?.plan
   const planError = results[key]?.error
@@ -83,14 +84,14 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
     planRequest.current?.abort()
     const controller = new AbortController()
     planRequest.current = controller
-    setPending(true)
+    setPendingKey(requestKey)
     try {
       const calculated = await requestPlan(requestInput, controller.signal)
       if (!controller.signal.aborted) setResults((previous) => ({ ...previous, [requestKey]: { plan: calculated } }))
     } catch (error) {
       if (!controller.signal.aborted) setResults((previous) => ({ ...previous, [requestKey]: { error: (error as Error).message } }))
     } finally {
-      if (!controller.signal.aborted) setPending(false)
+      if (!controller.signal.aborted) setPendingKey(undefined)
     }
   }
 
