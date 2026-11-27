@@ -76,4 +76,10 @@ Published multi-shop research describes exact integer programming and faster heu
 
 Each offer includes its pack price, unit price, and the earliest date with stock that matches the filters. Availability is recorded in packs for the date the buyer can receive or collect the goods. Offers sharing a product ID must share the product's allergen declarations. Set `allergen_information_complete` only after all 14 categories have been reviewed.
 
-`GET /api/products/{productId}/quote-options` applies the same filters and returns offers for the exact product. Supply `availableOn` (`YYYY-MM-DD`) and `quantity` (in the product's unit). Offers must have stock on that date. Partial stock can contribute across suppliers by default. Set `allowSplit=false` to require one offer to cover the full quantity. `limit` and `offset` page by offer for this endpoint.
+`GET /api/products/{productId}/quote-options` applies the same filters and returns offers for the exact product. Supply `quantity` in the product's unit and either `availableOn` for one day or both `availableFrom` and `availableTo` for an inclusive range. Use `YYYY-MM-DD` for all dates. If `availableOn` and range bounds are supplied together, the exact date must also satisfy the bounds.
+
+The quote response has one row per eligible offer and date. The same offer ID can appear on multiple dates, each with its own `availablePacks`. Use `(id, availableOn)` to identify a dated option. `limit` and `offset` page through those rows in currency, unit price, offer ID, and date order. Partial stock can contribute across suppliers by default. Set `allowSplit=false` to require enough stock on an individual offer date to cover the full quantity.
+
+The demo planner at `POST /api/plans` still plans for one shared delivery day using the stock counts and delivery windows from `/api/demo`. Planning across calendar dates requires dated stock and delivery windows tied to the demo's ingredient and shop IDs.
+
+Set `FARMLINK_TEST_DATABASE_URL` to a JDBC URL for a development PostgreSQL database and run Gradle `test --rerun-tasks` from `backend/` to exercise the quote availability regression. The test user needs permission to create a schema, which the test rolls back on completion.

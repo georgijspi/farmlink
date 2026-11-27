@@ -23,13 +23,15 @@ class ProductCatalogController(private val catalog: ProductCatalog) {
 	@GetMapping("/{productId}/quote-options")
 	fun quoteOptions(
 		@PathVariable productId: UUID,
-		@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) availableOn: LocalDate,
+		@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) availableOn: LocalDate?,
 		@RequestParam quantity: BigDecimal,
 		@RequestParam(defaultValue = "true") allowSplit: Boolean,
 		@ModelAttribute filters: ProductFilters
 	): List<SupplierOffer> {
 		filters.validate()
 		checkFilter(quantity.signum() > 0, "quantity must be positive")
+		checkFilter(availableOn != null || (filters.availableFrom != null && filters.availableTo != null),
+			"Provide availableOn or both availableFrom and availableTo")
 		return catalog.findQuoteOptions(filters, QuoteItem(productId, availableOn, quantity, allowSplit))
 	}
 }

@@ -29,7 +29,7 @@ data class ProductOptions(
 	val offers: List<SupplierOffer>
 )
 
-data class QuoteItem(val productId: UUID, val availableOn: LocalDate, val quantity: BigDecimal, val allowSplit: Boolean)
+data class QuoteItem(val productId: UUID, val availableOn: LocalDate?, val quantity: BigDecimal, val allowSplit: Boolean)
 
 @Repository
 class ProductCatalog(private val jdbc: NamedParameterJdbcTemplate) {
@@ -64,7 +64,7 @@ class ProductCatalog(private val jdbc: NamedParameterJdbcTemplate) {
 		return jdbc.query(
 			"""
 			$matchingOffers
-			ORDER BY currency, unit_price, offer_id
+			ORDER BY currency, unit_price, offer_id, available_on
 			LIMIT :limit OFFSET :offset
 			""".trimIndent(), params
 		) { row, _ -> row.toOffer() }
@@ -112,6 +112,7 @@ class ProductCatalog(private val jdbc: NamedParameterJdbcTemplate) {
 			offerConditions.add("availability.available_on IS NOT NULL")
 		}
 		val where = if (offerConditions.isEmpty()) "" else offerConditions.joinToString(" AND ", prefix = "WHERE ")
+		val firstAvailability = if (quote == null) "ORDER BY a.available_on LIMIT 1" else ""
 		val sql = """
 			SELECT p.id AS product_id, p.name AS product_name, p.category, p.unit,
 			       o.id AS offer_id, s.id AS supplier_id, s.name AS supplier_name, s.type AS supplier_type,
@@ -124,8 +125,7 @@ class ProductCatalog(private val jdbc: NamedParameterJdbcTemplate) {
 			    SELECT a.available_on, a.available_packs
 			    FROM offer_availability a
 			    WHERE a.offer_id = o.id AND ${availabilityConditions.joinToString(" AND ")}
-			    ORDER BY a.available_on
-			    LIMIT 1
+			    $firstAvailability
 			) availability ON true
 			$where
 		""".trimIndent()
