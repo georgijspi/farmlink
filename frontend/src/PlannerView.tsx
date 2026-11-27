@@ -1,3 +1,4 @@
+import { NewShoppingList, ListDeliveryDate } from './shopping/ListControls'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, CalendarClock, ChevronDown, Clock3, PackageCheck, Plus, Save, Sparkles, Store, Trash2, Truck } from 'lucide-react'
 import {
@@ -36,13 +37,24 @@ function baseQuantity(value: number, scale: number) {
   return Math.abs(quantity - rounded) < 1e-8 ? rounded : quantity
 }
 
-export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
+type PlannerProps = {
   snapshot: DemoSnapshot
   catalogRevision: number
   onSnapshot: (updated: DemoSnapshot) => void
-}) {
+}
+
+export default function PlannerView(props: PlannerProps) {
+  if (!props.snapshot.lists.length) return <section className="surface">
+    <h1>Shopping lists</h1><NewShoppingList onCreated={list => props.onSnapshot({ ...props.snapshot, lists: [list] })} />
+  </section>
+  return <ListPlanner {...props} />
+}
+
+function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
   const [listId, setListId] = useState(() => (snapshot.lists.find((list) => list.id === 'weekly-prep') ?? snapshot.lists[0]).id)
   const [drafts, setDrafts] = useState<Record<string, ListItem[]>>({})
+  const [dates, setDates] = useState<Record<string, string>>({})
+  const [versions, setVersions] = useState<Record<string, number>>({})
   const [rules, setRules] = useState(defaultRules)
   const [addId, setAddId] = useState('')
   const [pendingKey, setPendingKey] = useState<string>()
@@ -54,6 +66,7 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
   const list = snapshot.lists.find((entry) => entry.id === listId)!
   const restaurant = snapshot.restaurants.find((entry) => entry.id === list.restaurantId)
   const items = drafts[listId] ?? list.items
+  const deliveryDate = dates[listId] ?? list.deliveryDate ?? ''
   const input = { ...rules, items }
   const key = JSON.stringify([catalogRevision, input])
   const pending = pendingKey === key
@@ -95,9 +108,14 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
     }
   }
 
-  function updateItems(next: ListItem[]) {
-    setDrafts((previous) => ({ ...previous, [listId]: next }))
+  function startEdit() {
+    setVersions(previous => ({ ...previous, [listId]: previous[listId] ?? list.version }))
     setSaveStatus(undefined)
+  }
+
+  function updateItems(next: ListItem[]) {
+    startEdit()
+    setDrafts((previous) => ({ ...previous, [listId]: next }))
   }
 
   async function saveList() {
@@ -107,9 +125,11 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
       const updated = await api<DemoSnapshot>(`/api/lists/${encodeURIComponent(listId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ items, deliveryDate: deliveryDate || null, version: versions[listId] ?? list.version }),
       })
       onSnapshot(updated)
+      const saved = updated.lists.find(entry => entry.id === listId)!
+      setVersions(previous => ({ ...previous, [listId]: saved.version }))
       setSaveStatus({ message: 'Shopping list saved.' })
     } catch (error) {
       setSaveStatus({ message: (error as Error).message, error: true })
@@ -126,7 +146,7 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
           <h1>Plan your next order</h1>
           <p>Find the lowest delivered cost for your shopping list.</p>
         </div>
-        <div className="delivery-day"><CalendarClock size={20} aria-hidden="true" /><div><span>Planning for</span><strong>Next delivery day</strong></div></div>
+        <div className="delivery-day"><CalendarClock size={20} aria-hidden="true" /><div><span>Planning for</span><strong>{deliveryDate || 'Next delivery day'}</strong></div></div>
       </section>
 
       <div className="workbench">
@@ -135,7 +155,7 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
             <div><h2 id="shopping-title">Shopping list</h2><p>{items.length} {items.length === 1 ? 'ingredient' : 'ingredients'}</p></div>
             <label className="select-wrap">
               <span className="sr-only">Saved shopping list</span>
-              <select value={listId} onChange={(event) => {
+              <select disabled={saving} value={listId} onChange={(event) => {
                 setListId(event.target.value)
                 setAddId('')
                 setSaveStatus(undefined)
@@ -146,6 +166,12 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
             </label>
           </div>
 
+          <NewShoppingList onCreated={created => {
+            onSnapshot({ ...snapshot, lists: [...snapshot.lists, created] })
+            setListId(created.id)
+            setAddId('')
+            setSaveStatus(undefined)
+          }} />
           <ul className="shopping-items">
             {items.map((item) => {
               const ingredient = snapshot.ingredients.find((entry) => entry.id === item.ingredientId)!
@@ -207,6 +233,10 @@ export default function PlannerView({ snapshot, catalogRevision, onSnapshot }: {
           <section className="surface settings-panel">
             <div className="panel-heading"><div><h2>Order preferences</h2><p>Set the delivery deadline and how you want to buy.</p></div><Truck size={22} className="panel-icon" aria-hidden="true" /></div>
             <div className="rule-fields">
+              <ListDeliveryDate value={deliveryDate} onChange={date => {
+                startEdit()
+                setDates(previous => ({ ...previous, [listId]: date }))
+              }} />
               <label className="field">Delivery by
                 <span className="select-wrap">
                   <select value={rules.deadlineMinutes} onChange={(event) => setRules({ ...rules, deadlineMinutes: Number(event.target.value) })}>

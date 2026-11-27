@@ -1,5 +1,8 @@
 package com.farmlink.api
 
+import java.time.LocalDate
+import com.fasterxml.jackson.annotation.JsonIgnore
+
 data class DemoSnapshot(
 	val categories: List<Category>,
 	val shopCategories: List<Category>,
@@ -57,6 +60,8 @@ data class ShoppingList(
 	val restaurantId: String,
 	val name: String,
 	val items: List<ListItem>,
+	val deliveryDate: LocalDate? = null,
+	val version: Long = 1,
 )
 
 data class ListItem(val ingredientId: String, val quantity: Int)
@@ -71,4 +76,16 @@ data class IngredientCreate(
 
 data class DeliveryUpdate(val minimumOrderCents: Int, val deliveryOptions: List<DeliveryOption>)
 
-data class ShoppingListUpdate(val items: List<ListItem>)
+data class ListCreate(val name: String)
+
+data class ShoppingListUpdate(val items: List<ListItem>, val version: Long? = null) {
+	@get:JsonIgnore
+	var dateProvided = false
+		private set
+
+	var deliveryDate: LocalDate? = null
+		set(value) {
+			field = value
+			dateProvided = true
+		}
+}

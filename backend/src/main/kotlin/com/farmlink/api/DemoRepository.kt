@@ -1,6 +1,7 @@
 package com.farmlink.api
 
 import java.util.UUID
+import java.time.LocalDate
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.JdbcTemplate
@@ -10,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
 
 @Repository
-class DemoRepository(private val jdbc: JdbcTemplate) {
+class DemoRepository(private val jdbc: JdbcTemplate, private val access: RestaurantAccess) {
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	fun snapshot(): DemoSnapshot {
 		val categories = jdbc.query(
@@ -22,11 +23,13 @@ class DemoRepository(private val jdbc: JdbcTemplate) {
 		val allergens = jdbc.query(
 			"SELECT id, name FROM allergens ORDER BY name",
 		) { row, _ -> Allergen(row.getString("id"), row.getString("name")) }
+		val restaurantId = access.current()
 		val restaurants = jdbc.query(
-			"SELECT id, name, area FROM restaurants ORDER BY name",
-		) { row, _ -> Restaurant(row.getString("id"), row.getString("name"), row.getString("area")) }
+			"SELECT id, name, area FROM restaurants WHERE id = ?",
+			{ row, _ -> Restaurant(row.getString("id"), row.getString("name"), row.getString("area")) }, restaurantId,
+		)
 
-		return DemoSnapshot(categories, shopCategories, allergens, findIngredients(), findShops(), restaurants, findLists())
+		return DemoSnapshot(categories, shopCategories, allergens, findIngredients(), findShops(), restaurants, findLists(restaurantId))
 	}
 
 	private fun findIngredients(): List<Ingredient> {
@@ -96,18 +99,25 @@ class DemoRepository(private val jdbc: JdbcTemplate) {
 		}
 	}
 
-	private fun findLists(): List<ShoppingList> {
+	private fun findLists(restaurantId: String): List<ShoppingList> {
 		val items = jdbc.query(
-			"SELECT list_id, ingredient_id, quantity FROM shopping_list_items ORDER BY position",
-		) { row, _ -> row.getString("list_id") to ListItem(row.getString("ingredient_id"), row.getInt("quantity")) }
-			.groupBy({ it.first }, { it.second })
+			"""
+			SELECT i.list_id, i.ingredient_id, i.quantity
+			FROM shopping_list_items i JOIN shopping_lists l ON l.id = i.list_id
+			WHERE l.restaurant_id = ? ORDER BY i.position
+			""".trimIndent(),
+			{ row, _ -> row.getString("list_id") to ListItem(row.getString("ingredient_id"), row.getInt("quantity")) },
+			restaurantId,
+		).groupBy({ it.first }, { it.second })
 
 		return jdbc.query(
-			"SELECT id, restaurant_id, name FROM shopping_lists ORDER BY restaurant_id, name",
-		) { row, _ ->
-			val id = row.getString("id")
-			ShoppingList(id, row.getString("restaurant_id"), row.getString("name"), items[id].orEmpty())
-		}
+			"SELECT id, restaurant_id, name, delivery_date, version FROM shopping_lists WHERE restaurant_id = ? ORDER BY name, id",
+			{ row, _ ->
+				val id = row.getString("id")
+				ShoppingList(id, restaurantId, row.getString("name"), items[id].orEmpty(),
+					row.getObject("delivery_date", LocalDate::class.java), row.getLong("version"))
+			}, restaurantId,
+		)
 	}
 
 	@Transactional
@@ -198,15 +208,37 @@ class DemoRepository(private val jdbc: JdbcTemplate) {
 	}
 
 	@Transactional
-	fun replaceListItems(listId: String, items: List<ListItem>) {
+	fun createList(request: ListCreate): ShoppingList {
+		val restaurantId = access.current()
+		val name = request.name.trim()
+		badRequestUnless(name.length in 1..120 && !name.contains('\u0000'), "List name must be 1 to 120 characters.")
+		val id = UUID.randomUUID().toString()
+		jdbc.update("INSERT INTO shopping_lists (id, restaurant_id, name) VALUES (?, ?, ?)", id, restaurantId, name)
+		return ShoppingList(id, restaurantId, name, emptyList())
+	}
+
+	@Transactional
+	fun replaceListItems(listId: String, update: ShoppingListUpdate) {
+		val restaurantId = access.current()
+		val version = jdbc.queryForList(
+			"SELECT version FROM shopping_lists WHERE id = ? AND restaurant_id = ? FOR UPDATE",
+			Long::class.java, listId, restaurantId,
+		).singleOrNull() ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Shopping list not found.")
+		if (update.version != null && update.version != version) {
+			throw ResponseStatusException(HttpStatus.CONFLICT, "This list has changed. Reload before saving.")
+		}
+		val items = update.items
 		badRequestUnless(items.size <= 20, "A shopping list can have up to 20 ingredients.")
 		badRequestUnless(items.map { it.ingredientId }.toSet().size == items.size, "Each ingredient can appear once in a list.")
 		badRequestUnless(items.all { it.quantity in 1..1_000_000 }, "Quantities must be 1–1,000,000 base units.")
 
-		findId("SELECT id FROM shopping_lists WHERE id = ? FOR UPDATE", listId, "Shopping list not found.")
 		val ingredients = jdbc.queryForList("SELECT id FROM ingredients", String::class.java).toSet()
 		badRequestUnless(items.all { it.ingredientId in ingredients }, "Every list item must reference a catalog ingredient.")
 
+		if (update.dateProvided) {
+			jdbc.update("UPDATE shopping_lists SET delivery_date = ? WHERE id = ?", update.deliveryDate, listId)
+		}
+		jdbc.update("UPDATE shopping_lists SET version = version + 1 WHERE id = ?", listId)
 		jdbc.update("DELETE FROM shopping_list_items WHERE list_id = ?", listId)
 		items.forEachIndexed { index, item ->
 			jdbc.update(

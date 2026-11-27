@@ -18,6 +18,7 @@ services:
   api:
     build: ./backend
     environment:
+      FARMLINK_DEMO_RESTAURANT_ID: ${FARMLINK_DEMO_RESTAURANT_ID-juniper-kitchen}
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-farmlink}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-farmlink}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-farmlink_dev}

@@ -37,6 +37,8 @@ export type ListItem = { ingredientId: string; quantity: number }
 export type ShoppingList = {
   id: string
   restaurantId: string
+  deliveryDate: string | null
+  version: number
   name: string
   items: ListItem[]
 }

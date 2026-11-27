@@ -1,5 +1,7 @@
 package com.farmlink.api
 
+import org.springframework.http.HttpStatus
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -39,12 +41,16 @@ class DemoController(private val repository: DemoRepository) {
 		return repository.snapshot()
 	}
 
+	@PostMapping("/lists")
+	@ResponseStatus(HttpStatus.CREATED)
+	fun createList(@RequestBody request: ListCreate): ShoppingList = repository.createList(request)
+
 	@PutMapping("/lists/{listId}")
 	fun saveList(
 		@PathVariable listId: String,
 		@RequestBody update: ShoppingListUpdate,
 	): DemoSnapshot {
-		repository.replaceListItems(listId, update.items)
+		repository.replaceListItems(listId, update)
 		return repository.snapshot()
 	}
 }

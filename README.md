@@ -31,9 +31,9 @@ After editing source files, rerun `docker compose up --build --wait`. To check t
 3. Review the draft carts for pack counts, shop totals, and selected windows. Quantities above the requested amount are listed below the carts.
 4. Switch back to **Lowest delivered cost** and **Any supplier**, then move **Delivery by** to **10:30** to see the earlier delivery options. **Direct producers only** cannot cover the same deadline because the mill’s window ends at noon.
 5. Open **Suppliers** to adjust a pack price, stock count, order minimum, or delivery window. Return to the planner and compare the same list again. You can also create a catalog variety, assign its allergen categories, and list it as a supplier SKU.
-6. Change quantities or ingredients in either restaurant’s list and use **Save list** to reuse it. Saved lists and supplier edits persist in PostgreSQL.
+6. Change quantities or ingredients in the active restaurant’s list and use **Save list** to reuse it. Saved lists and supplier edits persist in PostgreSQL.
 
-Shop, restaurant, inventory, prices, and allergen assignments are fictional. The [Food Safety Authority of Ireland’s 14 allergen categories](https://www.fsai.ie/business-advice/labelling/labelling-allergens) are the source for the index. One shared next delivery day keeps the demo date-independent. Plans are draft carts and the demo workspace has no account separation.
+Shop, restaurant, inventory, prices, and allergen assignments are fictional. The [Food Safety Authority of Ireland’s 14 allergen categories](https://www.fsai.ie/business-advice/labelling/labelling-allergens) are the source for the index. One shared next delivery day keeps the demo date-independent. Plans are draft carts and the configured demo restaurant can reopen its own lists.
 
 ## Data model
 
@@ -58,6 +58,12 @@ The marketplaces document the buying workflow. FarmLink implements its own bound
 4. If the search runs out of states, report the search limit and let the user narrow the request. An infeasible request gives a reason and an adjustment to try.
 
 Published multi-shop research describes exact integer programming and faster heuristics for larger assortments. A larger deployment could use integer pack counts and binary shop/window selections in a solver that reports whether an answer is feasible or proven optimal. The demo uses a shared delivery day and a shop-level producer designation. Real direct-from-farm sourcing will need offer-level grower provenance, dated route windows, and an order cutoff distinct from arrival time. [Multi-shop optimization research](https://reference-global.com/article/10.1515/amcs-2016-0028?tab=abstract) · [Open Food Network order cycles](https://guide.openfoodnetwork.org/basic-features/shopfront/order-cycle)
+
+## Restaurant shopping lists
+
+The demo opens the shared fictional Juniper Kitchen restaurant. Set `FARMLINK_DEMO_RESTAURANT_ID=tide-table` to run the demo for Tide Table, or use an empty value to require authentication. In a deployment with accounts, the servlet authentication provider must supply a verified principal. Provision its name and the existing restaurant ID in `restaurant_memberships`. Once a membership exists, anonymous requests cannot access the demo restaurant. The project currently has no sign-in provider.
+
+The planner can create a named list, reopen it, change quantities, remove ingredients and save a delivery date. The date labels the requested day. The demo planner continues to evaluate its shared daily delivery windows. List changes and the date save together. A stale editor receives HTTP 409 and can reload the current version. Existing item-only API requests preserve the stored date.
 
 ## Product filters
 
