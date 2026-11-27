@@ -98,11 +98,54 @@ class PlannerTests {
 		assertEquals(1_900L, consolidated.totalCents)
 		assertEquals(listOf("farm", "second-farm"), pinned.carts.map { it.shopId })
 		assertEquals(610L, pinned.totalCents)
-		assertEquals(pinned, onlyDirect)
+		assertEquals(pinned.carts, onlyDirect.carts)
+		assertEquals(onlyDirect.totalCents, onlyDirect.lowestTotalCents)
+		assertNull(pinned.lowestTotalCents)
 		assertNull(pinned.singleSupplierTotalCents)
 		assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, assertFailsWith<PlanningException> {
 			DraftCartPlanner.plan(ingredients, shops, keepFarm.copy(maxSuppliers = 1))
 		}.status)
+	}
+
+	@Test
+	fun `balanced compares delivery counts within a premium over the constrained cheapest result`() {
+		val potato = carrot.copy(id = "potato", name = "Potato")
+		val ingredients = listOf(carrot, onion, potato)
+		val free = listOf(defaultSlot.copy(feeCents = 0))
+		val farm = supplier("farm", Offer(carrot.id, "FC", 1, 20, 1), windows = free, directProducer = true)
+		val market = supplier("market", Offer(onion.id, "MO", 1, 30, 1), windows = free)
+		val grocer = supplier("grocer", Offer(onion.id, "GO", 1, 50, 1), Offer(potato.id, "GP", 1, 51, 1), windows = free)
+		val depot = supplier("depot", *ingredients.map { Offer(it.id, "D-${it.id}", 1, 60, 1) }.toTypedArray(), windows = free)
+		val shops = listOf(farm, market, grocer, depot)
+		val request = PlanRequest(ingredients.map { ListItem(it.id, 1) }, 720, 3, objective = PlanObjective.BALANCED)
+
+		val noPremium = DraftCartPlanner.plan(ingredients, shops, request.copy(maxPremiumPercent = 0))
+		val balanced = DraftCartPlanner.plan(ingredients, shops, request)
+		assertEquals(101L, noPremium.totalCents)
+		assertEquals(3, noPremium.carts.size)
+		assertEquals(101L, balanced.lowestTotalCents)
+		assertEquals(3, balanced.lowestTotalDeliveryCount)
+		assertEquals(121L, balanced.totalCents)
+		assertEquals(listOf("farm", "grocer"), balanced.carts.map { it.shopId })
+
+		// Twenty percent above 101 cents allows 121 cents, inclusive, but not 122.
+		val dearerGrocer = grocer.copy(offers = listOf(grocer.offers[0].copy(priceCents = 51), grocer.offers[1]))
+		val aboveBudget = DraftCartPlanner.plan(ingredients, listOf(farm, market, dearerGrocer, depot), request)
+		assertEquals(noPremium, aboveBudget)
+		val consolidate = DraftCartPlanner.plan(ingredients, shops, request.copy(maxPremiumPercent = 100))
+		assertEquals(listOf("depot"), consolidate.carts.map { it.shopId })
+
+		val requiredFarm = DraftCartPlanner.plan(ingredients, shops, request.copy(
+			maxSuppliers = 2, preferredProducerId = farm.id, maxPremiumPercent = 100,
+		))
+		assertEquals(121L, requiredFarm.lowestTotalCents)
+		assertEquals(2, requiredFarm.lowestTotalDeliveryCount)
+		assertEquals(listOf("farm", "grocer"), requiredFarm.carts.map { it.shopId })
+		for (invalidPremium in listOf(-1, 101)) {
+			assertEquals(HttpStatus.BAD_REQUEST, assertFailsWith<PlanningException> {
+				DraftCartPlanner.plan(ingredients, shops, request.copy(maxPremiumPercent = invalidPremium))
+			}.status)
+		}
 	}
 
 	@Test

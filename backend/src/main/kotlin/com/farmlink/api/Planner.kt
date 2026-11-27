@@ -16,9 +16,10 @@ data class PlanRequest(
     val supplierScope: SupplierScope = SupplierScope.ANY,
     val preferredProducerId: String? = null,
     val allowPartial: Boolean = false,
+	val maxPremiumPercent: Int = 20,
 )
 
-enum class PlanObjective { LOWEST_TOTAL, FEWEST_DELIVERIES }
+enum class PlanObjective { LOWEST_TOTAL, FEWEST_DELIVERIES, BALANCED }
 
 enum class SupplierScope { ANY, INCLUDE_DIRECT, DIRECT_ONLY }
 
@@ -46,6 +47,8 @@ data class DraftPlan(
 	val totalCents: Long,
 	val singleSupplierTotalCents: Long?,
 	val unmetItems: List<ListItem> = emptyList(),
+	val lowestTotalCents: Long? = null,
+	val lowestTotalDeliveryCount: Int? = null,
 )
 
 data class PlanError(val message: String)
@@ -121,16 +124,33 @@ internal object DraftCartPlanner {
 			val solo = listOf(supplier)
 			Search(solo, request.items.map { Requirement(it, solo) }, 1, budget, best).run()
 		}
-		val best = when (request.maxSuppliers) {
-			1 -> single
-            else -> when (request.objective) {
-                PlanObjective.LOWEST_TOTAL -> Search(eligible, required, request.maxSuppliers, budget, single, requiredShop).run()
-                PlanObjective.FEWEST_DELIVERIES -> single ?: (2..minOf(request.maxSuppliers, eligible.size))
-                    .firstNotNullOfOrNull { cap -> Search(eligible, required, cap, budget, null, requiredShop).run() }
-            }
-        } ?: if (request.allowPartial) return partial() else infeasible("No plan meets the supplier rules and order minimums. Try allowing more suppliers, changing quantities, or using a later deadline.$broadenScope")
+		val supplierLimit = minOf(request.maxSuppliers, eligible.size)
+		val lowest = when {
+			supplierLimit == 1 -> single
+			request.objective == PlanObjective.FEWEST_DELIVERIES -> null
+			else -> Search(eligible, required, supplierLimit, budget, single, requiredShop).run()
+		}
 
-		return DraftPlan(best.carts, best.subtotal, best.delivery, best.total, single?.total)
+		fun fewestDeliveries(limit: Int, maxTotal: Long): Candidate? {
+			if (single != null && single.total <= maxTotal) return single
+			return (2..limit).firstNotNullOfOrNull { cap ->
+				Search(eligible, required, cap, budget, null, requiredShop, maxTotal).run()
+			}
+		}
+
+		val best = when (request.objective) {
+			PlanObjective.LOWEST_TOTAL -> lowest
+			PlanObjective.FEWEST_DELIVERIES -> fewestDeliveries(supplierLimit, Long.MAX_VALUE)
+			PlanObjective.BALANCED -> lowest?.let {
+				if (it.carts.size == 1 || request.maxPremiumPercent == 0) it
+				else {
+					val maxTotal = it.total * (100L + request.maxPremiumPercent) / 100
+					fewestDeliveries(it.carts.size - 1, maxTotal) ?: it
+				}
+			}
+		} ?: if (request.allowPartial) return partial() else infeasible("No plan meets the supplier rules and order minimums. Try allowing more suppliers, changing quantities, or using a later deadline.$broadenScope")
+
+		return DraftPlan(best.carts, best.subtotal, best.delivery, best.total, single?.total, lowestTotalCents = lowest?.total, lowestTotalDeliveryCount = lowest?.carts?.size)
 	}
 
 	private data class PartialTarget(val shops: List<EligibleShop>, val items: List<ListItem>, val coverage: BigInteger)
@@ -162,19 +182,30 @@ internal object DraftCartPlanner {
 		val maxCoverage = targets.maxOfOrNull { it.coverage }
 		val finalists = targets.filter { it.coverage == maxCoverage }
 		val smallestGroup = finalists.minOfOrNull { it.shops.size }
-		val best = finalists.asSequence()
-			.filter { request.objective == PlanObjective.LOWEST_TOTAL || it.shops.size == smallestGroup }
-			.sortedBy { it.shops.size }
-			.fold<PartialTarget, Candidate?>(null) { incumbent, target ->
-				Search(target.shops, target.items.map { Requirement(it, target.shops) }, target.shops.size, budget, incumbent, requiredShop).run()
+		fun bestFor(groups: List<PartialTarget>, maxTotal: Long = Long.MAX_VALUE): Candidate? =
+			groups.fold<PartialTarget, Candidate?>(null) { incumbent, target ->
+				Search(target.shops, target.items.map { Requirement(it, target.shops) }, target.shops.size, budget, incumbent, requiredShop, maxTotal).run()
 			}
+
+		val lowest = if (request.objective == PlanObjective.FEWEST_DELIVERIES) null else bestFor(finalists.sortedBy { it.shops.size })
+		val best = when (request.objective) {
+			PlanObjective.LOWEST_TOTAL -> lowest
+			PlanObjective.FEWEST_DELIVERIES -> bestFor(finalists.filter { it.shops.size == smallestGroup })
+			PlanObjective.BALANCED -> lowest?.let { cheapest ->
+				val maxTotal = cheapest.total * (100L + request.maxPremiumPercent) / 100
+				if (request.maxPremiumPercent == 0) cheapest
+				else (1 until cheapest.carts.size).firstNotNullOfOrNull { count ->
+					bestFor(finalists.filter { it.shops.size == count }, maxTotal)
+				} ?: cheapest
+			}
+		}
 		val carts = best?.carts.orEmpty()
 		val planned = carts.flatMap { it.lines }.groupBy { it.ingredientId }
 		val unmet = request.items.mapNotNull { item ->
 			val missing = item.quantity - planned[item.ingredientId].orEmpty().sumOf { it.quantity.toLong() }
 			if (missing > 0) item.copy(quantity = missing.toInt()) else null
 		}
-		return DraftPlan(carts, best?.subtotal ?: 0, best?.delivery ?: 0, best?.total ?: 0, null, unmet)
+		return DraftPlan(carts, best?.subtotal ?: 0, best?.delivery ?: 0, best?.total ?: 0, null, unmet, lowest?.total, lowest?.carts?.size)
 	}
 
 	private fun validateRequest(request: PlanRequest, ingredients: Map<String, Ingredient>, shopCount: Int) {
@@ -190,6 +221,7 @@ internal object DraftCartPlanner {
 		if (request.deadlineMinutes !in 1..1440) invalid("Choose a delivery deadline during the next delivery day.")
 		if (shopCount > MAX_SHOPS) infeasible("This planner supports catalogs with up to $MAX_SHOPS suppliers.")
 		if (request.maxSuppliers !in 1..MAX_SHOPS) invalid("Choose between 1 and $MAX_SHOPS suppliers.")
+		if (request.maxPremiumPercent !in 0..100) invalid("Choose a maximum price premium between 0% and 100%.")
 	}
 
 	private fun invalid(message: String): Nothing = throw PlanningException(HttpStatus.BAD_REQUEST, message)
@@ -249,6 +281,7 @@ internal object DraftCartPlanner {
 		private val budget: SearchBudget,
 		private var best: Candidate?,
         private val requiredShop: ((Shop) -> Boolean)? = null,
+		private val maxTotal: Long = Long.MAX_VALUE,
 	) {
 		private val requirements = requirements.sortedBy { it.options.size }
 		private val futureCostFloor = LongArray(requirements.size + 1).also { totals ->
@@ -281,6 +314,7 @@ internal object DraftCartPlanner {
             if (!usesRequiredShop && suppliers == maxSuppliers) return
 			val remainingGoods = requirement.costFloor(optionIndex, remaining) + futureCostFloor[row + 1]
 			val totalFloor = goods + fees + maxOf(minimumGap, remainingGoods)
+			if (totalFloor > maxTotal) return
 			best?.let {
 				if (totalFloor > it.total || (totalFloor == it.total && suppliers >= it.carts.size)) return
 			}

@@ -26,8 +26,10 @@ After editing source files, rerun `docker compose up --build --wait`. To check t
 
 ## Demo walkthrough
 
+The [recording script](DEMO-SCRIPT.md) includes a 1 minute 45 second voiceover and screen cues.
+
 1. Open **Order planner** with Juniper Kitchen’s **Weekly prep** list. At **12:00** and **3 suppliers**, the demo finds three carts for **€101.15**, including delivery. Dockside Foods is the cheapest single-supplier option at **€150.90**.
-2. Switch **Optimize for** to **Fewest deliveries** and compare again. Dockside can deliver everything for **€150.90**. Select **Keep Mossfield Farm** under **Source from** and compare for a two-cart plan at **€118.80**. The second supplier fills the gaps in the farm’s catalog.
+2. Choose **Balanced** with the default **20%** maximum extra spend. Two carts cost **€118.80**, or **€17.65** extra to receive one fewer delivery. **Fewest deliveries** gives one Dockside delivery for **€150.90**. Select **Keep Mossfield Farm** to retain the farm and let Dockside fill the gaps.
 3. Review the draft carts for pack counts, shop totals, and selected windows. Quantities above the requested amount are listed below the carts.
 4. Switch back to **Lowest delivered cost** and **Any supplier**, then move **Delivery by** to **10:30** to see the earlier delivery options. **Direct producers only** cannot cover the same deadline because the mill’s window ends at noon.
 5. Open **Suppliers** to adjust a pack price, stock count, order minimum, or delivery window. Return to the planner and compare the same list again. You can also create a catalog variety, assign its allergen categories, and list it as a supplier SKU.

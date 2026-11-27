@@ -55,7 +55,8 @@ export type PlanRequest = {
   items: ListItem[]
   deadlineMinutes: number
   maxSuppliers: number
-  objective: 'LOWEST_TOTAL' | 'FEWEST_DELIVERIES'
+  objective: 'LOWEST_TOTAL' | 'BALANCED' | 'FEWEST_DELIVERIES'
+  maxPremiumPercent?: number
   supplierScope: 'ANY' | 'INCLUDE_DIRECT' | 'DIRECT_ONLY'
   preferredProducerId?: string
   allowPartial?: boolean
@@ -82,6 +83,8 @@ export type Plan = {
   totalCents: number
   singleSupplierTotalCents: number | null
   unmetItems: ListItem[]
+  lowestTotalCents: number | null
+  lowestTotalDeliveryCount: number | null
 }
 
 const euros = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' })

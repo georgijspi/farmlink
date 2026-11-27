@@ -56,6 +56,7 @@ function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
   const [dates, setDates] = useState<Record<string, string>>({})
   const [versions, setVersions] = useState<Record<string, number>>({})
   const [rules, setRules] = useState(defaultRules)
+  const [premium, setPremium] = useState('20')
   const [addId, setAddId] = useState('')
   const [pendingKey, setPendingKey] = useState<string>()
   const [saving, setSaving] = useState(false)
@@ -67,21 +68,26 @@ function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
   const restaurant = snapshot.restaurants.find((entry) => entry.id === list.restaurantId)
   const items = drafts[listId] ?? list.items
   const deliveryDate = dates[listId] ?? list.deliveryDate ?? ''
-  const input = { ...rules, items }
+  const balanced = rules.objective === 'BALANCED'
+  const percent = Number(premium)
+  const validPremium = !balanced || (premium.trim() !== '' && Number.isInteger(percent) && percent >= 0 && percent <= 100)
+  const input: PlanRequest = { ...rules, items, ...(balanced ? { maxPremiumPercent: percent } : {}) }
   const key = JSON.stringify([catalogRevision, input])
   const pending = pendingKey === key
   const [initial] = useState(() => ({ key, input }))
-  const plan = results[key]?.plan
-  const planError = results[key]?.error
+  const plan = validPremium ? results[key]?.plan : undefined
+  const planError = validPremium ? results[key]?.error : undefined
   const validQuantities = items.length <= 20 && items.every((item) => (
     Number.isInteger(item.quantity) && item.quantity > 0 && item.quantity <= 1_000_000
   ))
   const validItems = items.length > 0 && validQuantities
   const unlisted = snapshot.ingredients.filter((ingredient) => !items.some((item) => item.ingredientId === ingredient.id))
   const savings = plan?.singleSupplierTotalCents == null ? 0 : plan.singleSupplierTotalCents - plan.totalCents
-  const cheapest = results[JSON.stringify([catalogRevision, { ...input, objective: 'LOWEST_TOTAL' }])]?.plan
-  const partial = Boolean(plan?.unmetItems.length)
-  const conveniencePremium = plan && cheapest && !partial && !cheapest.unmetItems.length ? plan.totalCents - cheapest.totalCents : 0
+  const cheapest = results[JSON.stringify([catalogRevision, { ...rules, objective: 'LOWEST_TOTAL', items }])]?.plan
+  const partial = Boolean(plan?.unmetItems?.length)
+  const cheapestTotal = plan?.lowestTotalCents ?? (cheapest?.unmetItems?.length ? undefined : cheapest?.totalCents)
+  const conveniencePremium = plan && !partial && cheapestTotal != null ? plan.totalCents - cheapestTotal : 0
+  const deliveriesSaved = plan?.lowestTotalDeliveryCount != null ? plan.lowestTotalDeliveryCount - plan.carts.length : 0
   const unrestricted = results[JSON.stringify([catalogRevision, { ...input, supplierScope: 'ANY', preferredProducerId: undefined }])]?.plan
   const sourcingPremium = plan && unrestricted && !partial && !unrestricted.unmetItems.length ? plan.totalCents - unrestricted.totalCents : 0
   const directSpend = plan?.carts
@@ -257,6 +263,7 @@ function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
                 <span className="select-wrap">
                   <select value={rules.objective} onChange={(event) => setRules({ ...rules, objective: event.target.value as PlanRequest['objective'] })}>
                     <option value="LOWEST_TOTAL">Lowest delivered cost</option>
+                    <option value="BALANCED">Balanced</option>
                     <option value="FEWEST_DELIVERIES">Fewest deliveries</option>
                   </select>
                   <ChevronDown size={15} aria-hidden="true" />
@@ -286,7 +293,14 @@ function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
                 </span>
               </label>
             </div>
-            <button className="primary calculate-button" type="button" disabled={!validItems || pending} onClick={() => calculate(key, input)}>
+            {balanced && <div className="balance-rule">
+              <label className="field">Maximum extra spend (%)
+                <input type="number" min="0" max="100" step="1" value={premium} onChange={(event) => setPremium(event.target.value)} />
+              </label>
+              <p>Choose the fewest deliveries within this percentage of the lowest delivered cost.</p>
+            </div>}
+            {!validPremium && <p className="feedback error" role="alert">Enter a whole percentage from 0 to 100.</p>}
+            <button className="primary calculate-button" type="button" disabled={!validItems || !validPremium || pending} onClick={() => calculate(key, input)}>
               <Sparkles size={17} aria-hidden="true" /> {pending ? 'Comparing suppliers…' : 'Compare suppliers'}
             </button>
             {!validItems && <p className="feedback">Add at least one ingredient and enter valid quantities to compare carts.</p>}
@@ -302,7 +316,7 @@ function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
               <>
                 <p>{money(plan.subtotalCents)} ingredients <span aria-hidden="true">+</span> {money(plan.deliveryCents)} delivery</p>
                 {savings > 0 && <p className="estimate-savings">Save {money(savings)} vs. the cheapest single supplier ({money(plan.singleSupplierTotalCents!)})</p>}
-                {conveniencePremium > 0 && <p>{money(conveniencePremium)} more than the lowest delivered cost with these rules.</p>}
+                {conveniencePremium > 0 && <p>{deliveriesSaved > 0 && `${deliveriesSaved} fewer ${deliveriesSaved === 1 ? 'delivery' : 'deliveries'} for `}{money(conveniencePremium)} more than the lowest delivered cost.</p>}
                 {sourcingPremium > 0 && <p>{money(sourcingPremium)} more than allowing any supplier with these delivery rules.</p>}
                 {directSpend > 0 && <p>{money(directSpend)} in ingredients from direct producers</p>}
                 <button className="results-link" type="button" onClick={() => cartsSection.current?.scrollIntoView({ behavior: 'smooth' })}>

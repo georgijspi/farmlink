@@ -96,6 +96,9 @@ a { color: inherit; }
 .rule-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
 .field { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .calculate-button { margin-top: 13px; width: 100%; min-height: 42px; }
+.balance-rule { margin-top: 12px; display: flex; align-items: end; gap: 12px; }
+.balance-rule input { width: 6em; padding: 7px 10px; border: 1px solid #dde1d5; border-radius: 7px; }
+.balance-rule p { flex: 1; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
 .estimate-panel { display: grid; gap: 6px; border-radius: 14px; padding: 18px 22px; background: #204333; color: #f5f8ed; }
 .estimate-label { font-size: 13px; font-weight: 650; }
 .estimate-value { font: 400 clamp(2.3rem, 4vw, 3.3rem) / 1 var(--serif); letter-spacing: -.04em; margin-top: 3px; font-variant-numeric: lining-nums; }
