@@ -1,0 +1,27 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #23382b;
+  background: #f5f6ef;
+  line-height: 1.6;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 38rem;
+  margin: clamp(3rem, 12vh, 8rem) auto;
+  padding-inline: 1.5rem;
+}
+
+h1 {
+  margin-block: 0 1rem;
+  font-size: clamp(2.5rem, 8vw, 4.5rem);
+  line-height: 1.05;
+}
+
+[role='status'] {
+  margin-top: 2rem;
+  color: #426047;
+}

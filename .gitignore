@@ -1,0 +1,25 @@
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Kotlin and Gradle
+.gradle/
+.kotlin/
+backend/build/
+out/
+
+# React and Node
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.local
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
