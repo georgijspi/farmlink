@@ -1,6 +1,7 @@
 import { NewShoppingList, ListDeliveryDate } from './shopping/ListControls'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, CalendarClock, ChevronDown, Clock3, PackageCheck, Plus, Save, Sparkles, Store, Trash2, Truck } from 'lucide-react'
+import { ArrowDown, ArrowRight, CalendarClock, ChevronDown, Clock3, PackageCheck, Save, Search, Sparkles, Store, Trash2, Truck } from 'lucide-react'
+import IngredientCatalog from './IngredientCatalog'
 import {
   api, ingredientLabel, money, quantityLabel, timeLabel,
   type DemoSnapshot, type Ingredient, type ListItem, type Plan, type PlanRequest,
@@ -39,6 +40,8 @@ function baseQuantity(value: number, scale: number) {
 
 type PlannerProps = {
   snapshot: DemoSnapshot
+  catalogOpen: boolean
+  initialDepartmentId?: string
   catalogRevision: number
   onSnapshot: (updated: DemoSnapshot) => void
 }
@@ -50,14 +53,13 @@ export default function PlannerView(props: PlannerProps) {
   return <ListPlanner {...props} />
 }
 
-function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
+function ListPlanner({ snapshot, catalogOpen, initialDepartmentId, catalogRevision, onSnapshot }: PlannerProps) {
   const [listId, setListId] = useState(() => (snapshot.lists.find((list) => list.id === 'weekly-prep') ?? snapshot.lists[0]).id)
   const [drafts, setDrafts] = useState<Record<string, ListItem[]>>({})
   const [dates, setDates] = useState<Record<string, string>>({})
   const [versions, setVersions] = useState<Record<string, number>>({})
   const [rules, setRules] = useState(defaultRules)
   const [premium, setPremium] = useState('20')
-  const [addId, setAddId] = useState('')
   const [pendingKey, setPendingKey] = useState<string>()
   const [saving, setSaving] = useState(false)
   const [saveStatus, setSaveStatus] = useState<{ message: string; error?: boolean }>()
@@ -81,7 +83,6 @@ function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
     Number.isInteger(item.quantity) && item.quantity > 0 && item.quantity <= 1_000_000
   ))
   const validItems = items.length > 0 && validQuantities
-  const unlisted = snapshot.ingredients.filter((ingredient) => !items.some((item) => item.ingredientId === ingredient.id))
   const savings = plan?.singleSupplierTotalCents == null ? 0 : plan.singleSupplierTotalCents - plan.totalCents
   const cheapest = results[JSON.stringify([catalogRevision, { ...rules, objective: 'LOWEST_TOTAL', items }])]?.plan
   const partial = Boolean(plan?.unmetItems?.length)
@@ -144,6 +145,12 @@ function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
     }
   }
 
+  if (catalogOpen) {
+    return <IngredientCatalog key={initialDepartmentId ?? ''} initialDepartmentId={initialDepartmentId}
+      snapshot={snapshot} listName={list.name} items={items}
+      onChange={updateItems} onBack={() => { window.location.hash = 'planner' }} />
+  }
+
   return (
     <>
       <section className="page-heading planner-heading">
@@ -159,25 +166,30 @@ function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
         <section className="surface shopping-panel" aria-labelledby="shopping-title">
           <div className="panel-heading shopping-heading">
             <div><h2 id="shopping-title">Shopping list</h2><p>{items.length} {items.length === 1 ? 'ingredient' : 'ingredients'}</p></div>
-            <label className="select-wrap">
-              <span className="sr-only">Saved shopping list</span>
-              <select disabled={saving} value={listId} onChange={(event) => {
-                setListId(event.target.value)
-                setAddId('')
+            <div className="shopping-list-controls">
+              <label className="select-wrap">
+                <span className="sr-only">Saved shopping list</span>
+                <select disabled={saving} value={listId} onChange={(event) => {
+                  setListId(event.target.value)
+                  setSaveStatus(undefined)
+                }}>
+                  {snapshot.lists.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+                </select>
+                <ChevronDown size={15} aria-hidden="true" />
+              </label>
+              <NewShoppingList disabled={saving} onCreated={created => {
+                onSnapshot({ ...snapshot, lists: [...snapshot.lists, created] })
+                setListId(created.id)
                 setSaveStatus(undefined)
-              }}>
-                {snapshot.lists.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-              </select>
-              <ChevronDown size={15} aria-hidden="true" />
-            </label>
+              }} />
+            </div>
           </div>
 
-          <NewShoppingList onCreated={created => {
-            onSnapshot({ ...snapshot, lists: [...snapshot.lists, created] })
-            setListId(created.id)
-            setAddId('')
-            setSaveStatus(undefined)
-          }} />
+          <a className="browse-ingredients" href="#ingredients">
+            <Search size={19} aria-hidden="true" />
+            Browse ingredients
+            <ArrowRight size={17} aria-hidden="true" />
+          </a>
           <ul className="shopping-items">
             {items.map((item) => {
               const ingredient = snapshot.ingredients.find((entry) => entry.id === item.ingredientId)!
@@ -211,23 +223,6 @@ function ListPlanner({ snapshot, catalogRevision, onSnapshot }: PlannerProps) {
           </ul>
 
           <div className="list-actions">
-            <form className="add-ingredient" onSubmit={(event) => {
-              event.preventDefault()
-              const selected = unlisted.find((ingredient) => ingredient.id === addId)
-              if (!selected || items.length >= 20) return
-              updateItems([...items, { ingredientId: selected.id, quantity: unitInput(selected.unit).scale }])
-              setAddId('')
-            }}>
-              <label className="select-wrap">
-                <span className="sr-only">Ingredient to add</span>
-                <select value={addId} onChange={(event) => setAddId(event.target.value)} disabled={unlisted.length === 0 || items.length >= 20}>
-                  <option value="">Add an ingredient…</option>
-                  {unlisted.map((ingredient) => <option key={ingredient.id} value={ingredient.id}>{ingredientLabel(ingredient)}</option>)}
-                </select>
-                <ChevronDown size={15} aria-hidden="true" />
-              </label>
-              <button className="secondary add-button" type="submit" disabled={!addId || items.length >= 20}><Plus size={16} aria-hidden="true" /> Add</button>
-            </form>
             <button className="secondary save-button" type="button" disabled={!validQuantities || saving} onClick={saveList}>
               <Save size={16} aria-hidden="true" /> {saving ? 'Saving…' : 'Save list'}
             </button>

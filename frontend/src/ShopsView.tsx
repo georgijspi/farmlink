@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Clock3, Plus, Search, Store, Truck, Wheat } from 'lucide-react'
+import { ingredientImage } from './catalogImages'
+import { catalogTokens, matchesCatalogQuery } from './catalogSearch'
 import {
   api,
   ingredientLabel,
@@ -403,6 +405,41 @@ function VarietyForm({ snapshot, busy, onSave, onCancel }: {
   )
 }
 
+function OfferVarietyPicker({ choices, selected, onSelect }: {
+  choices: Ingredient[]
+  selected?: Ingredient
+  onSelect: (id: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  if (selected) return (
+    <div className="shops-selected-variety">
+      <strong>{ingredientLabel(selected)}</strong>
+      <button type="button" className="shops-secondary" onClick={() => onSelect('')}>Change variety</button>
+    </div>
+  )
+  const terms = catalogTokens(query)
+  const matches = choices.filter((choice) => matchesCatalogQuery(terms, catalogTokens(choice.name + ' ' + choice.variety)))
+  return (
+    <div className="shops-variety-picker">
+      <label>Find an ingredient variety
+        <input type="search" value={query} placeholder="Search by ingredient or variety"
+          onChange={(event) => setQuery(event.target.value)} />
+      </label>
+      {matches.length ? <ul aria-label="Matching ingredient varieties">
+        {matches.map((choice) => {
+          const image = ingredientImage(choice)
+          return <li key={choice.id}>
+            <button type="button" onClick={() => onSelect(choice.id)}>
+              {image && <img src={image} width="36" height="36" loading="lazy" alt="" />}
+              {ingredientLabel(choice)}
+            </button>
+          </li>
+        })}
+      </ul> : <p className="shops-muted" role="status">No unlisted varieties match your search.</p>}
+    </div>
+  )
+}
+
 function OfferForm({ offer, choices, initialIngredientId, busy, onSave, onCancel }: {
   offer?: Offer
   choices: Ingredient[]
@@ -452,17 +489,8 @@ function OfferForm({ offer, choices, initialIngredientId, busy, onSave, onCancel
       <fieldset disabled={busy}>
         <legend>{offer ? `Edit ${existingIngredient && ingredientLabel(existingIngredient)}` : 'Add an offer'}</legend>
         {!offer && (
-          <label>
-            Ingredient variety
-            <select
-              required
-              value={draft.ingredientId}
-              onChange={(event) => setDraft({ ...draft, ingredientId: event.target.value, pack: '' })}
-            >
-              <option value="">Choose a variety</option>
-              {choices.map((entry) => <option key={entry.id} value={entry.id}>{ingredientLabel(entry)}</option>)}
-            </select>
-          </label>
+          <OfferVarietyPicker choices={choices} selected={ingredient}
+            onSelect={(ingredientId) => setDraft({ ...draft, ingredientId, pack: '' })} />
         )}
         <div className="shops-offer-fields">
           <label>
@@ -486,7 +514,7 @@ function OfferForm({ offer, choices, initialIngredientId, busy, onSave, onCancel
       <div className="shops-actions">
         {error && <p role="alert">{error}</p>}
         <button className="shops-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button>
-        <button className="shops-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save offer'}</button>
+        <button className="shops-primary" type="submit" disabled={busy || !ingredient}>{busy ? 'Saving…' : 'Save offer'}</button>
       </div>
     </form>
   )

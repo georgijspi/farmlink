@@ -12,7 +12,7 @@ Install Docker with the Compose plugin, then run:
 docker compose up --build --wait
 ```
 
-Open <http://localhost:5173>. Only the web service publishes a port, bound to loopback. The API and PostgreSQL stay on the Compose network. Flyway creates and seeds the catalog on first startup.
+Open the [FarmLink landing page](http://localhost:5173/) to shop by department, or go directly to the [ingredient market](http://localhost:5173/#ingredients). Only the web service publishes a port, bound to loopback. The API and PostgreSQL stay on the Compose network. Flyway creates and seeds the catalog on first startup.
 
 Compose uses development defaults. To override the web port or database settings, copy `.env.example` to `.env` and edit it before the first startup. PostgreSQL uses a named volume and initializes the database and credentials when that volume is first created.
 
@@ -35,7 +35,7 @@ The [recording script](DEMO-SCRIPT.md) includes a 1 minute 45 second voiceover a
 3. Review the draft carts for pack counts, shop totals, and selected windows. Quantities above the requested amount are listed below the carts.
 4. Switch back to **Lowest delivered cost** and **Any supplier**, then move **Delivery by** to **10:30** to see the earlier delivery options. **Direct producers only** cannot cover the same deadline because the mill’s window ends at noon.
 5. Open **Suppliers** to adjust a pack price, stock count, order minimum, or delivery window. Return to the planner and compare the same list again. You can also create a catalog variety, assign its allergen categories, and list it as a supplier SKU.
-6. Change quantities or ingredients in the active restaurant’s list and use **Save list** to reuse it. Saved lists and supplier edits persist in PostgreSQL.
+6. From the active list choose **Browse ingredients**, or open **Ingredients** from the header. Search for a variety or browse a department, compare pack prices and add ingredients. Return to the planner and choose **Save list** to reuse the edited list. Saved lists and supplier edits persist in PostgreSQL.
 
 Shop, restaurant, inventory, prices, and allergen assignments are fictional. The [Food Safety Authority of Ireland’s 14 allergen categories](https://www.fsai.ie/business-advice/labelling/labelling-allergens) are the source for the index. One shared next delivery day keeps the demo date-independent. Plans are draft carts and the configured demo restaurant can reopen its own lists.
 
