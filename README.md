@@ -26,6 +26,8 @@ After editing source files, rerun `docker compose up --build --wait`. To check t
 
 ## Demo walkthrough
 
+[Watch or download the captioned FarmLink demo (MP4, 1:42)](https://github.com/georgijspi/farmlink/raw/refs/heads/main/demo/farmlink.mp4).
+
 The [recording script](DEMO-SCRIPT.md) includes a 1 minute 45 second voiceover and screen cues.
 
 1. Open **Order planner** with Juniper Kitchen’s **Weekly prep** list. At **12:00** and **3 suppliers**, the demo finds three carts for **€101.15**, including delivery. Dockside Foods is the cheapest single-supplier option at **€150.90**.
